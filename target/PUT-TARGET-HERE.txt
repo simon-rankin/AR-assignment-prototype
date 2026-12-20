@@ -1,0 +1,4 @@
+Put your target.mind file in this folder.
+
+The template currently uses MindAR's sample card for testing. Print or display this image and point your phone at it:
+https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.png

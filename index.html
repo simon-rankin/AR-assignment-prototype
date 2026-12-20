@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AR piece</title>
+<!-- Students: you don't need to edit this file. Change config.json instead. -->
+<script src="https://aframe.io/releases/1.5.0/aframe.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mind-ar@1.2.5/dist/mindar-image-aframe.prod.js"></script>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #000; font-family: system-ui, sans-serif; }
+  #start { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center;
+           background: #111; color: #fff; text-align: center; padding: 2rem; box-sizing: border-box; }
+  #start h1 { font-size: 1.6rem; margin: 0 0 1rem; }
+  #start button { font-size: 1.2rem; padding: 0.9rem 2rem; border: 0; border-radius: 999px; background: #fff; color: #111; }
+  #start p { opacity: 0.7; max-width: 22rem; }
+  #error { color: #f88; }
+</style>
+</head>
+<body>
+<div id="start">
+  <h1 id="title">Loading…</h1>
+  <button id="go" disabled>Tap to start</button>
+  <p>Allow camera access, then point your phone at the printed image. Turn your sound on.</p>
+  <p id="error"></p>
+</div>
+
+<script>
+// Draws a stacked-alpha video (colour in the top half, alpha as greyscale in the bottom half) onto a plane.
+AFRAME.registerComponent('stacked-video', {
+  schema: { src: { type: 'selector' } },
+  init() {
+    const video = this.data.src;
+    const tex = new THREE.VideoTexture(video);
+    tex.minFilter = THREE.LinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    this.material = new THREE.ShaderMaterial({
+      uniforms: { map: { value: tex } },
+      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main(){' +
+        ' vec3 c = texture2D(map, vec2(vUv.x, 0.5 + vUv.y * 0.5)).rgb;' +
+        ' float a = texture2D(map, vec2(vUv.x, vUv.y * 0.5)).r;' +
+        ' gl_FragColor = vec4(c, a); }',
+      transparent: true,
+      depthWrite: false,
+      side: THREE.DoubleSide
+    });
+    const apply = () => { const m = this.el.getObject3D('mesh'); if (m) m.material = this.material; };
+    apply();
+    this.el.addEventListener('object3dset', apply);
+  }
+});
+
+const errorBox = document.getElementById('error');
+const media = [];
+
+fetch('config.json', { cache: 'no-store' })
+  .then(r => { if (!r.ok) throw new Error('Could not load config.json'); return r.json(); })
+  .then(build)
+  .catch(e => { errorBox.textContent = e.message; });
+
+function el(tag, attrs, parent) {
+  const n = document.createElement(tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(n);
+  return n;
+}
+
+function build(cfg) {
+  document.title = cfg.title || 'AR piece';
+  document.getElementById('title').textContent = cfg.title || 'AR piece';
+
+  const scene = el('a-scene', {
+    'mindar-image': 'imageTargetSrc: ' + cfg.target + '; autoStart: false; uiScanning: yes; uiLoading: yes',
+    'vr-mode-ui': 'enabled: false',
+    'device-orientation-permission-ui': 'enabled: false',
+    'renderer': 'colorManagement: true; alpha: true'
+  });
+  const assets = el('a-assets', { timeout: '30000' }, scene);
+  el('a-camera', { position: '0 0 0', 'look-controls': 'enabled: false' }, scene);
+  const anchor = el('a-entity', { 'mindar-image-target': 'targetIndex: 0' }, scene);
+
+  (cfg.layers || []).forEach((layer, i) => {
+    const v = el('video', {
+      id: 'layer' + i, src: layer.video, loop: '', muted: '', playsinline: '',
+      'webkit-playsinline': '', crossorigin: 'anonymous', preload: 'auto'
+    }, assets);
+    v.muted = true;
+    media.push(v);
+    const size = layer.size || 1;
+    const plane = el('a-plane', {
+      width: size, height: size,
+      position: '0 0 ' + (layer.depth || 0),
+      'stacked-video': 'src: #layer' + i
+    }, anchor);
+    // Keep the right shape once we know the video's proportions.
+    v.addEventListener('loadedmetadata', () => {
+      const ratio = (v.videoHeight / 2) / v.videoWidth;
+      plane.setAttribute('height', size * ratio);
+    });
+    plane.addEventListener('loaded', () => { plane.object3D.renderOrder = i; });
+  });
+
+  if (cfg.sound) {
+    const a = el('audio', { src: cfg.sound, loop: '', preload: 'auto' }, document.body);
+    media.push(a);
+  }
+
+  // Pause when the image is lost, play when it is found again.
+  anchor.addEventListener('targetFound', () => media.forEach(m => m.play().catch(() => {})));
+  anchor.addEventListener('targetLost', () => media.forEach(m => m.pause()));
+
+  document.body.appendChild(scene);
+
+  const go = document.getElementById('go');
+  go.disabled = false;
+  go.addEventListener('click', () => {
+    // Phones only allow video and sound to start after a tap. Unlock everything now, then pause until the image is found.
+    media.forEach(m => { const p = m.play(); if (p) p.then(() => m.pause()).catch(() => {}); });
+    document.getElementById('start').remove();
+    const start = () => scene.systems['mindar-image-system'].start();
+    if (scene.hasLoaded) start(); else scene.addEventListener('loaded', start);
+  });
+}
+</script>
+</body>
+</html>

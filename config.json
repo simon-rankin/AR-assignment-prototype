@@ -1,0 +1,10 @@
+{
+  "title": "My AR piece",
+  "target": "https://cdn.jsdelivr.net/gh/hiukim/mind-ar-js@1.2.5/examples/image-tracking/assets/card-example/card.mind",
+  "sound": "sound.m4a",
+  "layers": [
+    { "video": "layers/layer-1.mp4", "depth": 0.0,  "size": 1.0 },
+    { "video": "layers/layer-2.mp4", "depth": 0.15, "size": 0.9 },
+    { "video": "layers/layer-3.mp4", "depth": 0.3,  "size": 0.6 }
+  ]
+}
